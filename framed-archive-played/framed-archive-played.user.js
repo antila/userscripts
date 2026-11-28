@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Framed Archive Played Tracker
 // @namespace    anders.userscripts
-// @version      1.2.0
+// @version      1.2.1
 // @description  Colors days on the framed.wtf archive pages (green = won, red = lost, amber = started), plus a fullscreen game layout, win/loss statistics and data import/export.
 // @match        https://framed.wtf/*
 // @grant        none
@@ -151,8 +151,9 @@
 
   // Archive plays never touch localStorage (framed skips all writes when
   // isArchive), so the only way to catch their outcome is to watch the game
-  // page itself: the end-of-game panel says "You got it!" on a win and
-  // "THE ANSWER WAS:" on a loss.
+  // page itself: the end-of-game panel's heading says "YOU GOT IT FIRST
+  // TRY!" / "YOU GOT IT IN n GUESSES!" on a win and "THE ANSWER WAS" on a
+  // loss (older versions: "You got it!" and "THE ANSWER WAS:").
   function recordArchiveGame(store) {
     const ctx = archiveGameContext();
     if (!ctx) return false;
@@ -161,8 +162,8 @@
     let state = null;
     for (const p of document.querySelectorAll("p")) {
       const text = p.textContent.trim();
-      if (text === "You got it!") state = "won";
-      else if (text === "THE ANSWER WAS:") state = "lost";
+      if (/^you got it\b/i.test(text)) state = "won";
+      else if (/^the answer was:?$/i.test(text)) state = "lost";
       if (state) break;
     }
     logChange(`archive:${mode.name}`, mode.name, "archive game", { day, state });
@@ -227,8 +228,12 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   function guessInput() {
-    for (const input of document.querySelectorAll("input[placeholder]")) {
-      if (/submit to skip/i.test(input.placeholder)) return input;
+    const input = document.querySelector('input[aria-label="guess input"]');
+    if (input) return input;
+    // Fallback on the placeholder ("Search for a movie, or skip"; formerly
+    // "... or submit to skip").
+    for (const el of document.querySelectorAll('input[type="text"][placeholder]')) {
+      if (/\bskip\b/i.test(el.placeholder)) return el;
     }
     return null;
   }
@@ -996,9 +1001,18 @@
   }
 
   // Framed's slide-out menu stays open after navigating; when an archive
-  // link inside it is clicked, click its X button (top-right of the drawer)
-  // to close it. The drawer check also keeps the archive grid's day links
-  // (same paths, outside the drawer) from triggering this.
+  // link inside it is clicked, click its "Close menu" button. The drawer
+  // check also keeps the archive grid's day links (same paths, outside the
+  // drawer) from triggering this.
+  function menuCloseButton(link) {
+    const drawer = link.closest('[role="dialog"]');
+    const button = drawer?.querySelector('button[aria-label="Close menu"]');
+    if (button) return button;
+    // Older markup: an X button at the drawer's top-right.
+    const old = document.querySelector("button.absolute.top-4.right-4");
+    return old?.closest("div.fixed")?.contains(link) ? old : null;
+  }
+
   document.addEventListener(
     "click",
     (event) => {
@@ -1006,8 +1020,8 @@
       if (!link) return;
       const path = new URL(link.href, location.origin).pathname;
       if (!MODES.some((m) => m.archivePath === path)) return;
-      const closeButton = document.querySelector("button.absolute.top-4.right-4");
-      if (!closeButton?.closest("div.fixed")?.contains(link)) return;
+      const closeButton = menuCloseButton(link);
+      if (!closeButton) return;
       // After the link's own handler has started the navigation.
       setTimeout(() => closeButton.click(), 0);
     },

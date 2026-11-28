@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Flickle Tools
 // @namespace    anders.userscripts
-// @version      1.3.0
+// @version      1.3.1
 // @description  Fullscreen game layout for flickle.co, plus import/export of your history, stats and watchlist.
 // @match        https://flickle.co/*
 // @match        https://www.flickle.co/*
@@ -250,6 +250,19 @@
     return inset;
   }
 
+  // Flickle zooms the whole page on desktop (body { zoom: .82 } from
+  // 1024px). Layout measurements (getBoundingClientRect, innerWidth/Height)
+  // come back in zoomed screen pixels, while lengths we set inside the body
+  // are CSS pixels that get zoomed again, so convert with this factor.
+  function pageZoom() {
+    let z = 1;
+    for (const el of [document.documentElement, document.body]) {
+      const v = Number.parseFloat(getComputedStyle(el).zoom);
+      if (v > 0) z *= v;
+    }
+    return z;
+  }
+
   function fitGame() {
     const root = document.documentElement;
     root.classList.toggle("ft-full", settings.fullscreen);
@@ -270,20 +283,23 @@
     const controls = (input.closest(".max-w-md") || input).getBoundingClientRect();
     // Height of everything above the frame (header, tabs) and of the
     // controls below it (frame buttons, progress bar, input). Neither depends
-    // on the frame's width, so this converges in one step.
+    // on the frame's width, so this converges in one step. Measured values
+    // are screen pixels; padX and the values set are CSS pixels.
+    const z = pageZoom();
     const above = f.top + window.scrollY;
     const below = controls.bottom - f.bottom;
     const cs = getComputedStyle(container);
     const padX = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
     const availH = window.innerHeight - bottomInset() - above - below - 12;
-    const frameW = Math.max(320, Math.min(window.innerWidth - padX, (availH * 16) / 9));
+    const frameW = Math.max(320, Math.min(window.innerWidth / z - padX, (availH * 16) / 9 / z));
     const width = Math.floor(frameW + padX);
 
     setVar("--ft-game-w", `${width}px`);
-    root.classList.toggle("ft-no-rail", (window.innerWidth - width) / 2 < 320);
+    // The ad rail is 300px (CSS) wide, plus a little room.
+    root.classList.toggle("ft-no-rail", (window.innerWidth / z - width) / 2 < 320);
     // Let the upward autocomplete use the space between the frame's top
     // and the input.
-    const room = input.getBoundingClientRect().top - Math.max(f.top, 0) - 16;
+    const room = (input.getBoundingClientRect().top - Math.max(f.top, 0)) / z - 16;
     setVar("--ft-ac-h", `${Math.max(160, Math.min(480, Math.floor(room)))}px`);
   }
 

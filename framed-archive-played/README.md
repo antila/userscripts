@@ -67,8 +67,8 @@ So the script builds its own history, polling every 750 ms:
   and records each day's result under its own key,
   `framed-archive-played-v1`.
 - **Archive games**: since nothing is persisted, it watches the game page's DOM
-  while you play — the end panel shows "You got it!" on a win and "THE ANSWER
-  WAS:" on a loss.
+  while you play — the end panel shows "YOU GOT IT …" on a win and "THE
+  ANSWER WAS" on a loss.
 - **Amber (started)** comes from framed's own `title-log`: any used guess slot
   marks the day as attempted, even for plays from before the script was
   installed.
