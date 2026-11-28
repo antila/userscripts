@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Framed Archive Played Tracker
 // @namespace    anders.userscripts
-// @version      1.2.1
+// @version      1.2.4
 // @description  Colors days on the framed.wtf archive pages (green = won, red = lost, amber = started), plus a fullscreen game layout, win/loss statistics and data import/export.
 // @match        https://framed.wtf/*
 // @grant        none
@@ -873,6 +873,8 @@
     }
     /* The header (logo, games/archive/help links, menu button). */
     html.fr-full.fr-game .fr-col header { display: none !important; }
+    /* The game-mode tabs (Classic, One Frame, Titleshot, Poster). */
+    html.fr-full.fr-game .fr-col nav[aria-label="Game modes"] { display: none !important; }
     /* The 320px ad columns either side of the game; hidden only when the
        wider game leaves them no room. */
     html.fr-full.fr-game.fr-no-rail .fr-rail { display: none !important; }
@@ -882,19 +884,41 @@
       display: inline-flex; align-items: center; justify-content: center;
     }
     .fr-fs-btn:hover { color: #fff; border-color: #64748b; }
+    .fr-archive-btn {
+      display: inline-block; margin: 4px auto 0; padding: 4px 14px; border-radius: 4px;
+      background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+      font-weight: 700; font-size: 14px; letter-spacing: .03em; text-decoration: none;
+    }
+    .fr-archive-btn:hover { color: #fff; border-color: #64748b; }
   `;
 
+  // The end-of-game heading ("YOU GOT IT…" / "THE ANSWER WAS") and the
+  // answer shown right after it.
+  function endAnswer() {
+    for (const p of document.querySelectorAll("p")) {
+      if (!p.offsetParent || !/^(you got it\b|the answer was)/i.test(p.textContent.trim())) continue;
+      const next = p.nextElementSibling;
+      return next?.offsetParent ? [p, next] : [p];
+    }
+    return null;
+  }
+
   // The classic-style game: a "movie frame" image in a black box above the
-  // guess form. Pages without both (archive grid, other layouts) are left
-  // alone.
+  // guess form (while playing) or the answer (once finished). `bottom` is
+  // what has to fit in the window below the frame. Pages without these
+  // (archive grid, other layouts) are left alone.
   function frameParts() {
-    const input = guessInput();
     const img = [...document.querySelectorAll('img[alt="movie frame"]')].find(
       (i) => i.offsetParent,
     );
     const box = img?.closest("div.bg-black");
     const col = box?.closest("main")?.closest('[class*="max-w-[728px]"]');
-    return input?.form && box && col ? { input, img, box, col } : null;
+    if (!box || !col) return null;
+    const form = guessInput()?.form;
+    const end = form ? null : endAnswer();
+    const archiveBtn = end && document.querySelector(".fr-archive-btn");
+    const bottom = form ? [form] : end && (archiveBtn ? [...end, archiveBtn] : end);
+    return bottom ? { img, box, col, bottom } : null;
   }
 
   function setVar(name, value) {
@@ -917,15 +941,15 @@
     root.classList.toggle("fr-game", hasFrame);
     const parts = frameParts();
     if (!parts) {
-      // Keep the size while the frame is shown without the input (finished
-      // game); reset on pages with no frame.
+      // Keep the size while the frame is shown without the input or the
+      // answer (in between); reset on pages with no frame.
       if (!hasFrame) {
         setVar("--fr-col-w", null);
         setVar("--fr-frame-h", null);
       }
       return;
     }
-    const { input, img, box, col } = parts;
+    const { img, box, col, bottom } = parts;
     col.classList.add("fr-col");
     box.classList.add("fr-frame-box");
     for (const sib of col.parentElement.children) {
@@ -935,12 +959,13 @@
     // Frames are mostly scope (~2.39:1) but vary; use the shown one's.
     const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 2.39;
     const b = box.getBoundingClientRect();
-    const form = input.form.getBoundingClientRect();
+    const bottomY = Math.max(...bottom.map((el) => el.getBoundingClientRect().bottom));
     // Space taken above the frame (title bar) and below it (frame buttons,
-    // input), and the column's horizontal padding around the frame. None of
-    // these depend on the frame's size, so one pass is enough.
+    // then the input or the answer), and the column's horizontal padding
+    // around the frame. None of these depend on the frame's size, so one
+    // pass is enough.
     const above = b.top + window.scrollY;
-    const below = form.bottom - b.bottom;
+    const below = Math.max(0, bottomY - b.bottom);
     const dx = col.getBoundingClientRect().width - b.width;
 
     const availH = window.innerHeight - above - below - 12;
@@ -992,6 +1017,43 @@
       }</svg>`;
   }
 
+  // On the end screen framed's own ARCHIVE button is far down (below ads,
+  // stats and share), and the header's Archive link is hidden in fullscreen,
+  // so fullscreen adds one right under the answer.
+  function archiveHref() {
+    const link = document.querySelector('header a[aria-label="Archive"], header a[href^="/archive"]');
+    if (link) return { href: link.getAttribute("href"), link };
+    const path = location.pathname.replace(/^\/archive/, "") || "/";
+    const mode = MODES.find((m) => path === (m.prefix ? `/${m.name}` : "/")) || MODES[0];
+    return { href: mode.archivePath, link: null };
+  }
+
+  function syncArchiveButton() {
+    let btn = document.querySelector(".fr-archive-btn");
+    const end = settings.fullscreen && !guessInput() ? endAnswer() : null;
+    if (!end) {
+      btn?.remove();
+      return;
+    }
+    const anchor = end[end.length - 1];
+    if (!btn) {
+      btn = document.createElement("a");
+      btn.className = "fr-archive-btn";
+      btn.textContent = "ARCHIVE";
+      btn.addEventListener("click", (e) => {
+        // Prefer the header link (hidden, but still clickable) so Next.js
+        // navigates client-side.
+        const { link } = archiveHref();
+        if (!link) return;
+        e.preventDefault();
+        link.click();
+      });
+    }
+    const { href } = archiveHref();
+    if (btn.getAttribute("href") !== href) btn.setAttribute("href", href);
+    if (anchor.nextElementSibling !== btn) anchor.after(btn);
+  }
+
   function initLayout() {
     const style = document.createElement("style");
     style.id = "fap-layout";
@@ -1036,6 +1098,7 @@
     if (changed) saveStore(store);
     colorArchiveLinks(store);
     replayFinishedGame(store);
+    syncArchiveButton();
     fitGame();
     syncFullscreenButton();
   }
