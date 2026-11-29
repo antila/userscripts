@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Flickle Tools
 // @namespace    anders.userscripts
-// @version      1.3.1
+// @version      1.3.2
 // @description  Fullscreen game layout for flickle.co, plus import/export of your history, stats and watchlist.
 // @match        https://flickle.co/*
 // @match        https://www.flickle.co/*
@@ -218,6 +218,8 @@
       display: inline-flex !important; align-items: center; justify-content: center;
     }
     .ft-fs-btn:hover { border-color: #eab308 !important; }
+    /* The archive button only stands in for the hidden header's one. */
+    html:not(.ft-full) .ft-archive-btn { display: none !important; }
   `;
 
   // The classic-style game: a 16:9 frame above a guess input with an
@@ -318,37 +320,69 @@
     syncFullscreenButtons();
   }
 
+  // Flickle's archive drawer opens from a calendar button in the header,
+  // which fullscreen hides; the archive button next to the fullscreen
+  // toggle clicks it.
+  const ARCHIVE_ICON =
+    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>';
+
+  function headerArchiveButton() {
+    return document.querySelector('main header button[aria-label="Archive"]');
+  }
+
+  // A small button borrowing SKIP's classes, inserted just before `next`.
+  function smallButton(next, cls, label, icon, onClick) {
+    let btn = next.previousElementSibling;
+    if (!btn?.classList.contains(cls)) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      });
+      next.before(btn);
+    }
+    if (btn.dataset.icon !== icon) {
+      btn.dataset.icon = icon;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
+    }
+    return btn;
+  }
+
   function syncFullscreenButtons() {
+    const hasArchive = !!headerArchiveButton();
     for (const skip of document.querySelectorAll("button")) {
       if (skip.classList.contains("ft-fs-btn") || !/^SKIP\b/.test(skip.textContent.trim())) continue;
-      let btn = skip.previousElementSibling;
-      if (!btn?.classList.contains("ft-fs-btn")) {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          toggleFullscreen();
-        });
-        skip.before(btn);
-      }
       const label = settings.fullscreen ? "Exit fullscreen layout" : "Fullscreen layout";
-      const cls = `${skip.className} ft-fs-btn`;
-      if (btn.className !== cls) btn.className = cls;
-      if (btn.dataset.on !== String(settings.fullscreen)) {
-        btn.dataset.on = String(settings.fullscreen);
-        btn.title = label;
-        btn.setAttribute("aria-label", label);
-        btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${
-            settings.fullscreen ? COLLAPSE_ICON : EXPAND_ICON
-          }</svg>`;
+      const icon = settings.fullscreen ? COLLAPSE_ICON : EXPAND_ICON;
+      const fs = smallButton(skip, "ft-fs-btn", label, icon, toggleFullscreen);
+      let archive = fs.previousElementSibling;
+      if (hasArchive) {
+        archive = smallButton(fs, "ft-archive-btn", "Archive", ARCHIVE_ICON, () =>
+          headerArchiveButton()?.click(),
+        );
+      } else if (archive?.classList.contains("ft-archive-btn")) {
+        archive.remove();
+        archive = null;
+      } else {
+        archive = null;
       }
       // Mobile SKIP is absolutely positioned at the row's right edge: sit
       // just left of it. Desktop SKIP is in a flex row: a margin is enough.
       const absolute = getComputedStyle(skip).position === "absolute";
-      btn.style.right = absolute ? `${skip.offsetWidth + 8}px` : "";
-      btn.style.marginRight = absolute ? "" : "8px";
+      const buttons = archive ? [fs, archive] : [fs];
+      let right = skip.offsetWidth + 8;
+      for (const [i, btn] of buttons.entries()) {
+        const cls = `${skip.className} ${i === 0 ? "ft-fs-btn" : "ft-fs-btn ft-archive-btn"}`;
+        if (btn.className !== cls) btn.className = cls;
+        btn.style.right = absolute ? `${right}px` : "";
+        btn.style.marginRight = absolute ? "" : "8px";
+        right += btn.offsetWidth + 8;
+      }
     }
   }
 

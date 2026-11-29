@@ -22,7 +22,8 @@ fits in the remaining window height, capped by the window width. It also:
 
 - hides the header (logo, archive/stats/games/help buttons, Movies/TV tabs)
   and the "Guess the movie" hint under the input; toggle the layout off to get
-  them back;
+  them back. A calendar button next to the fullscreen one opens the archive,
+  standing in for the hidden header's;
 - leaves room for Flickle's sticky footer ad when it's showing (nothing is
   reserved if it's blocked);
 - hides the desktop sidebar ad rail only when the wider game leaves it no room;
