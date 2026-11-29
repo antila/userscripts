@@ -33,9 +33,10 @@ height, so on a big screen the frame stays small. In fullscreen the script:
 - hides the header (logo, games/archive/help links, menu) and the game-mode
   tabs (Classic, One Frame, Titleshot, Poster); the "FRAMED #n" title bar
   stays;
-- measures what's left above the frame and below it (frame buttons, guess
-  input) and sizes the frame box at the frame's own aspect ratio to fill the
-  remaining window height, capped by the window width; once the game is over
+- measures the space taken above the frame and below it (frame buttons, guess
+  input), and CSS sizes the frame box at the frame's own aspect ratio to fill
+  the rest of the window height, capped by the window width (so resizing and
+  scrolling don't make the frame jump); once the game is over
   it sizes against the "YOU GOT IT…" / "THE ANSWER WAS" heading and the answer
   instead, so the answer shows without scrolling, and adds an **ARCHIVE**
   button under the answer (framed's own is far down the end screen, and the

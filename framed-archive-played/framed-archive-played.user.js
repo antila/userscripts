@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Framed Archive Played Tracker
 // @namespace    anders.userscripts
-// @version      1.2.4
+// @version      1.2.5
 // @description  Colors days on the framed.wtf archive pages (green = won, red = lost, amber = started), plus a fullscreen game layout, win/loss statistics and data import/export.
 // @match        https://framed.wtf/*
 // @grant        none
@@ -862,11 +862,23 @@
 
   // Framed caps its column at 728px (970px on 2xl screens) and gives the
   // frame box a fixed height (h-48 / sm:h-72 / 2xl:h-96, object-fit:
-  // contain). In fullscreen mode fitGame() marks the column and the frame
-  // box and sizes them through --fr-col-w / --fr-frame-h so the frame (at
-  // its own aspect ratio), the frame buttons and the guess input fill the
-  // window. Everything is scoped under html.fr-full.fr-game (game pages).
+  // contain). In fullscreen mode the frame (at its own aspect ratio), the
+  // frame buttons and the guess input (or the answer) fill the window. The
+  // sizing is plain CSS on the viewport; fitGame() only marks the column and
+  // frame box and measures what CSS can't know, none of which changes with
+  // scrolling or window size:
+  //   --fr-aspect  the shown frame's aspect ratio
+  //   --fr-chrome  height of everything above and below the frame
+  //   --fr-dx      the column's horizontal padding around the frame
+  // Everything is scoped under html.fr-full.fr-game (game pages).
   const LAYOUT_CSS = `
+    html.fr-full.fr-game {
+      --fr-frame-h: min(
+        max(160px, 100dvh - var(--fr-chrome) - 12px),
+        (100vw - var(--fr-dx) - 16px) / var(--fr-aspect)
+      );
+      --fr-col-w: calc(var(--fr-frame-h) * var(--fr-aspect) + var(--fr-dx));
+    }
     html.fr-full.fr-game .fr-col { max-width: var(--fr-col-w, 728px) !important; min-width: 0 !important; }
     html.fr-full.fr-game .fr-frame-box, html.fr-full.fr-game .fr-frame-box > .relative {
       height: var(--fr-frame-h, 18rem) !important;
@@ -944,8 +956,7 @@
       // Keep the size while the frame is shown without the input or the
       // answer (in between); reset on pages with no frame.
       if (!hasFrame) {
-        setVar("--fr-col-w", null);
-        setVar("--fr-frame-h", null);
+        for (const v of ["--fr-aspect", "--fr-chrome", "--fr-dx"]) setVar(v, null);
       }
       return;
     }
@@ -960,25 +971,26 @@
     const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 2.39;
     const b = box.getBoundingClientRect();
     const bottomY = Math.max(...bottom.map((el) => el.getBoundingClientRect().bottom));
-    // Space taken above the frame (title bar) and below it (frame buttons,
-    // then the input or the answer), and the column's horizontal padding
-    // around the frame. None of these depend on the frame's size, so one
-    // pass is enough.
-    const above = b.top + window.scrollY;
+    // Framed scrolls an inner div, not the window, so the frame's distance
+    // from the top of the page is its viewport top plus every ancestor's
+    // scroll offset.
+    let scrolled = window.scrollY;
+    for (let el = box.parentElement; el; el = el.parentElement) scrolled += el.scrollTop;
+    const above = b.top + scrolled;
     const below = Math.max(0, bottomY - b.bottom);
     const dx = col.getBoundingClientRect().width - b.width;
 
-    const availH = window.innerHeight - above - below - 12;
-    const maxW = window.innerWidth - dx - 16;
-    let frameH = Math.max(160, availH);
-    let frameW = frameH * aspect;
-    if (frameW > maxW) {
-      frameW = maxW;
-      frameH = frameW / aspect;
-    }
-    const colW = Math.floor(frameW + dx);
-    setVar("--fr-col-w", `${colW}px`);
-    setVar("--fr-frame-h", `${Math.floor(frameH)}px`);
+    setVar("--fr-aspect", aspect.toFixed(4));
+    setVar("--fr-chrome", `${Math.round(above + below)}px`);
+    setVar("--fr-dx", `${Math.round(dx)}px`);
+    syncRails(col);
+  }
+
+  // Hide the ad columns only when the wider game leaves them no room.
+  function syncRails(col = document.querySelector(".fr-col")) {
+    if (!col) return;
+    const root = document.documentElement;
+    const colW = col.getBoundingClientRect().width;
     root.classList.toggle("fr-no-rail", (window.innerWidth - colW) / 2 < RAIL_W);
   }
 
@@ -1059,7 +1071,7 @@
     style.id = "fap-layout";
     style.textContent = LAYOUT_CSS;
     document.head.appendChild(style);
-    window.addEventListener("resize", fitGame);
+    window.addEventListener("resize", () => syncRails());
   }
 
   // Framed's slide-out menu stays open after navigating; when an archive
