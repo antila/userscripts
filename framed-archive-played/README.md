@@ -26,7 +26,8 @@ A small chart button in the bottom-right corner opens a panel with:
 ## Fullscreen layout
 
 On game pages (daily and archive), a button next to **SUBMIT** toggles a
-fullscreen layout; it's on by default and remembered per browser. Framed caps
+fullscreen layout (with a calendar button beside it for the archive, since
+the header's Archive link is hidden); it's on by default and remembered per browser. Framed caps
 its column at 728px (970px on very wide screens) and gives the frame a fixed
 height, so on a big screen the frame stays small. In fullscreen the script:
 

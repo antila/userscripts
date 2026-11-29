@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Framed Archive Played Tracker
 // @namespace    anders.userscripts
-// @version      1.2.5
+// @version      1.2.6
 // @description  Colors days on the framed.wtf archive pages (green = won, red = lost, amber = started), plus a fullscreen game layout, win/loss statistics and data import/export.
 // @match        https://framed.wtf/*
 // @grant        none
@@ -902,6 +902,8 @@
       font-weight: 700; font-size: 14px; letter-spacing: .03em; text-decoration: none;
     }
     .fr-archive-btn:hover { color: #fff; border-color: #64748b; }
+    /* Stands in for the hidden header's Archive link. */
+    html:not(.fr-full) .fr-archive-icon { display: none !important; }
   `;
 
   // The end-of-game heading ("YOU GOT IT…" / "THE ANSWER WAS") and the
@@ -1018,6 +1020,7 @@
       });
       form.appendChild(btn);
     }
+    syncArchiveIcon(btn);
     if (btn.dataset.on === String(settings.fullscreen)) return;
     btn.dataset.on = String(settings.fullscreen);
     const label = settings.fullscreen ? "Exit fullscreen layout" : "Fullscreen layout";
@@ -1040,6 +1043,36 @@
     return { href: mode.archivePath, link: null };
   }
 
+  // Opens the archive through the header link (hidden, but still
+  // clickable) so Next.js navigates client-side; falls back to the href.
+  function openArchive(e) {
+    const { link } = archiveHref();
+    if (!link) return;
+    e.preventDefault();
+    e.stopPropagation();
+    link.click();
+  }
+
+  const ARCHIVE_ICON =
+    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>';
+
+  // Calendar button right after the fullscreen toggle (fullscreen only).
+  function syncArchiveIcon(fsBtn) {
+    let icon = fsBtn.nextElementSibling;
+    if (!icon?.classList.contains("fr-archive-icon")) {
+      icon = document.createElement("a");
+      icon.className = "fr-fs-btn fr-archive-icon";
+      icon.title = "Archive";
+      icon.setAttribute("aria-label", "Archive");
+      icon.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ARCHIVE_ICON}</svg>`;
+      icon.addEventListener("click", openArchive);
+      fsBtn.after(icon);
+    }
+    const { href } = archiveHref();
+    if (icon.getAttribute("href") !== href) icon.setAttribute("href", href);
+  }
+
   function syncArchiveButton() {
     let btn = document.querySelector(".fr-archive-btn");
     const end = settings.fullscreen && !guessInput() ? endAnswer() : null;
@@ -1052,14 +1085,7 @@
       btn = document.createElement("a");
       btn.className = "fr-archive-btn";
       btn.textContent = "ARCHIVE";
-      btn.addEventListener("click", (e) => {
-        // Prefer the header link (hidden, but still clickable) so Next.js
-        // navigates client-side.
-        const { link } = archiveHref();
-        if (!link) return;
-        e.preventDefault();
-        link.click();
-      });
+      btn.addEventListener("click", openArchive);
     }
     const { href } = archiveHref();
     if (btn.getAttribute("href") !== href) btn.setAttribute("href", href);
