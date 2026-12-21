@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Flickle Tools
 // @namespace    anders.userscripts
-// @version      1.3.2
+// @version      1.3.3
 // @description  Fullscreen game layout for flickle.co, plus import/export of your history, stats and watchlist.
 // @match        https://flickle.co/*
 // @match        https://www.flickle.co/*
@@ -199,8 +199,11 @@
     html.ft-full .responsive-game-container { max-width: var(--ft-game-w, 42rem) !important; }
     /* Drop the header (logo, menu buttons, Movies/TV tabs) and the
        "Guess the movie" hint under the input. Only the hint text: the same
-       row later holds a button on the right. */
-    html.ft-full main header { display: none !important; }
+       row later holds a button on the right. The header only goes while
+       our fullscreen/archive buttons are on the page (html.ft-controls):
+       a finished game has no SKIP for them to sit by, and the header is
+       then the only way to navigate. */
+    html.ft-full.ft-controls main header { display: none !important; }
     html.ft-full .max-w-md > div > p.uppercase.text-zinc-700 { display: none !important; }
     /* The desktop ad rail is laid out around the game column; hide it when
        the wider game leaves no room for it beside the game. */
@@ -354,6 +357,14 @@
   }
 
   function syncFullscreenButtons() {
+    syncButtonsNextToSkip();
+    document.documentElement.classList.toggle(
+      "ft-controls",
+      [...document.querySelectorAll(".ft-fs-btn")].some((b) => b.offsetParent),
+    );
+  }
+
+  function syncButtonsNextToSkip() {
     const hasArchive = !!headerArchiveButton();
     for (const skip of document.querySelectorAll("button")) {
       if (skip.classList.contains("ft-fs-btn") || !/^SKIP\b/.test(skip.textContent.trim())) continue;
